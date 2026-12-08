@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="220" viewBox="0 0 840 220" role="img" aria-labelledby="title desc">
+  <title id="title">An adjacent-pair decision in Sparse Joint-Mask Repair</title>
+  <desc id="desc">Two 10 by 10 feature grids show an example trajectory. Four cells have been restored when single-cell scoring stops. Restoring an adjacent pair uses two more cells, leaving two of the eight cells available.</desc>
+  <defs>
+    <pattern id="cells" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="10.5" height="10.5" rx="1.5" fill="#30465d"/>
+    </pattern>
+    <g id="stop">
+      <rect width="120" height="120" fill="url(#cells)"/>
+      <g fill="#69d8ca">
+        <rect x="24" y="24" width="10.5" height="10.5" rx="1.5"/>
+        <rect x="72" y="48" width="10.5" height="10.5" rx="1.5"/>
+        <rect x="48" y="72" width="10.5" height="10.5" rx="1.5"/>
+        <rect x="84" y="84" width="10.5" height="10.5" rx="1.5"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="840" height="220" rx="14" fill="#142639"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <use href="#stop" xlink:href="#stop" xmlns:xlink="http://www.w3.org/1999/xlink" x="24" y="58"/>
+    <text x="24" y="32" fill="#afc4d6" font-size="14" font-weight="bold" letter-spacing="1.2">EXAMPLE TRAJECTORY</text>
+    <text x="161" y="93" fill="#f3f7fa" font-size="21" font-weight="bold">Single-cell stop</text>
+    <text x="161" y="120" fill="#cad7e1" font-size="16">No remaining cell has</text>
+    <text x="161" y="142" fill="#cad7e1" font-size="16">a positive score.</text>
+    <text x="161" y="173" fill="#69d8ca" font-size="16" font-weight="bold">4 of 8 cells used</text>
+    <path d="M370 117h40m-8-8 8 8-8 8" fill="none" stroke="#afc4d6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <g transform="translate(437 58)">
+      <use href="#stop" xlink:href="#stop" xmlns:xlink="http://www.w3.org/1999/xlink"/>
+      <rect x="60" y="72" width="10.5" height="10.5" rx="1.5" fill="#ffcb72"/>
+      <rect x="72" y="72" width="10.5" height="10.5" rx="1.5" fill="#ffcb72"/>
+      <rect x="59" y="71" width="24.5" height="12.5" rx="2" fill="none" stroke="#ffcb72"/>
+    </g>
+    <text x="575" y="93" fill="#f3f7fa" font-size="21" font-weight="bold">Adjacent pair accepted</text>
+    <text x="575" y="120" fill="#cad7e1" font-size="16">The pair scores above 0.12.</text>
+    <text x="575" y="142" fill="#cad7e1" font-size="16">Single-cell scoring resumes.</text>
+    <text x="575" y="173" fill="#ffcb72" font-size="16" font-weight="bold">6 of 8 cells used</text>
+  </g>
+</svg>

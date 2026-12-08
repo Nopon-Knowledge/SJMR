@@ -1,59 +1,105 @@
-# SJMR 成对恢复检测器
+# SJMR · Sparse Joint-Mask Repair
 
-本仓库提供 SJMR 成对恢复检测器的原始 PyTorch 实现，对应 2026 年 12 月 8 日的 Sensors 投稿稿。
+**Original PyTorch implementation** for the manuscript *When Is It Too Early to Stop Restoring Features? Paired Regional Interventions for Road-Scene Object Detection* (*Sensors* submission manuscript, 8 December 2026).
 
-检测器在 YOLO11n 的 P3 融合处增加浅层分支。控制器把浅层特征分成 10×10 个区域，逐次恢复预测收益为正的单格。首次停止且预算允许时，它再评估水平和垂直相邻边。若最高分超过 0.12，就恢复两个端点并继续单格策略。每张图最多恢复八格，其中最多一次成对操作。
+SJMR controls where shallow features enter a YOLO11n road-scene detector. It restores one region at a time. When every remaining region scores poorly on its own, the detector can still test whether restoring two neighbors together is worthwhile.
 
-## 安装与自检
+[Quick start](#quick-start) · [Restoration policy](#restoration-policy) · [Training data](#training-data) · [Training and inference](#training-and-inference) · [License](#license)
 
-在项目目录执行以下命令。依赖版本见 requirements.txt，自检可在 CPU 上运行，不需要数据集或预训练权重。
+![Example trajectory on a 10 by 10 grid. Single-cell restoration stops after four cells. An accepted adjacent pair brings the total to six of eight, and single-cell scoring resumes.](docs/restoration.svg)
+
+## Quick start
+
+Run the CPU smoke test with synthetic inputs. It needs neither a dataset nor pretrained weights. Run these commands in a shell with Python 3 installed.
 
 ```sh
+git clone https://github.com/Nopon-Knowledge/SJMR.git
+cd SJMR
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python smoke.py
 ```
 
-自检使用合成图像验证零初始化浅层分支与基础检测器的输出一致性、成对评分的端点对称性、停止阈值和预算、固定目标回放，以及横竖图检测框的坐标还原。
+A successful run prints the following line.
 
-## 输入数据
+```text
+Passed detector parity, policy, fixed-target replay and box coordinate checks.
+```
 
-每个输入目录包含用 `torch.save(batch, path)` 保存的 .pt 文件。每个 batch 是包含以下张量的字典。
+The test checks that the zero-initialized branch preserves YOLO11n predictions, reversing a pair leaves its features unchanged, the controller respects its threshold and budget, and boxes map back to the original image in both portrait and landscape orientation. Dependency versions are pinned in [requirements.txt](requirements.txt).
 
-| 键 | 格式 |
+## Restoration policy
+
+The detector uses average pooling to align shallow features with the stride-eight P3 fusion layer. A zero-initialized 1 × 1 projection adds those features to the neck. The controller divides the feature map into a **10 × 10 grid** and sets an initial gate for each cell.
+
+| Decision | Rule at inference |
 | --- | --- |
-| img | [B, 3, 640, 640]，RGB float32，范围 [0, 1] |
-| batch_idx | [N]，每个真值框对应的图像编号，从 0 开始 |
-| cls | [N, 1]，类别编号，从 0 开始 |
-| bboxes | [N, 4]，按输入图像宽高归一化的中心 x、中心 y、宽、高 |
+| Restore one cell | Score the cells whose gates are below one. If the best predicted gain is positive, fully open that gate and rescore the remaining cells. |
+| Test a pair | At the first single-cell stop with room for two cells, score eligible horizontal and vertical neighbors. Restore both cells if the best pair score is strictly greater than **0.12**. |
+| Resume or finish | After accepting a pair, resume single-cell scoring. Each image has a budget of **eight restored cells**, including the pair. The controller can accept **at most one pair**. |
 
-N 是整批的真值框数，可为零。probe 阶段支持多图 batch，其余阶段每个文件一图。按原始序列或数据集协议先划分训练、开发和测试集，再生成 batch。图像增强与同步变换标注在准备数据时完成。推理使用居中补边的 640×640 输入，生成训练数据时需按相同的空间变换调整框坐标。
+The feature fusion is implemented in [detector.py](detector.py). The scorers, policy loop and stopping-state census are in [sjmr.py](sjmr.py).
 
-## 训练与推理
+## Training data
 
-以下命令中的目录名代表已准备好的数据。fit_images 取自训练池，dev_images 使用独立开发集。默认基础模型是 80 类 YOLO11n；使用 KITTI 或 BDD100K 时，需要准备与类别数一致的 YOLO11n YAML，并给每条 pipeline.py 和 predict.py 命令传入相同的 `--base`。以下命令均默认在 CPU 上运行，可用 `--device cuda:0` 选择 CUDA 设备。
+Each input directory contains one or more `.pt` files saved with `torch.save(batch, path)`. Each batch is a dictionary containing four tensors.
+
+| Key | Shape | Contents |
+| --- | --- | --- |
+| `img` | `[B, 3, 640, 640]` | RGB images as float32 values in [0, 1] |
+| `batch_idx` | `[N]` | Zero-based image index for each ground-truth box |
+| `cls` | `[N, 1]` | Class index for each box |
+| `bboxes` | `[N, 4]` | Center x, center y, width and height, normalized to the input dimensions |
+
+`B` is the batch size. `N` is the total number of boxes across the batch and can be zero. The probe stage accepts multiple images per file. The router, single-cell and edge-collection stages require one image per file.
+
+Split the data by source sequence or the dataset's prescribed protocol before creating batches. Draw `fit_images` from the training pool and `dev_images` from a held-out development split. Apply geometric transforms to images and boxes together. Inference uses centered letterboxing to 640 × 640.
+
+## Training and inference
+
+The examples use the default 80-class YOLO11n configuration. For KITTI or BDD100K, set the class count in a YOLO11n model YAML and pass the same `--base path/to/model.yaml` to every `pipeline.py` and `predict.py` command. All scripts default to CPU. Add `--device cuda:0` to use a CUDA GPU.
+
+### Train the detector and single-cell policy
 
 ```sh
 python pipeline.py probe train_batches probe.pt
 python pipeline.py router train_images router.pt --weights probe.pt
 python pipeline.py single train_images single.pt --weights router.pt
+```
+
+| Stage | Training signal | Default schedule |
+| --- | --- | --- |
+| `probe` | Train the detector and shallow projection under random feature masks. | 300 epochs with cosine learning-rate decay |
+| `router` | Fit the initial gates using the loss change from opening a cell, averaged over target assignments from its open and closed states. | 30 epochs |
+| `single` | Fit signed cell gains along trajectories generated by the teacher. | 30 epochs, updating every 4,096 examples and once for any remainder |
+
+For `router` and `single`, pass a positive `--scale` estimated on the corresponding training pool to normalize gain targets. The default is 1.
+
+### Collect adjacent pairs and fit the pair scorer
+
+```sh
 python pipeline.py edges fit_images fit.pt --weights single.pt
 python pipeline.py edges dev_images dev.pt --weights single.pt
 python train_pair.py fit.pt dev.pt pair.pt
+```
+
+At each eligible stop, the collector samples up to 32 adjacent pairs and measures the loss change for each while holding the full-mask target assignment fixed. Each record stores cell descriptors, initial gates, the stopping mask, pair indices and signed gains. See [supervision.py](supervision.py) for the replay calculation.
+
+The trainer normalizes gains using the mean absolute gain from the fitting pool, tries three learning rates for 24 epochs each and saves the checkpoint with the lowest development mean absolute error. See [train_pair.py](train_pair.py).
+
+### Run inference on an image
+
+```sh
 python predict.py road.jpg single.pt pair.pt result.jpg
 ```
 
-- **probe** 用随机掩码训练检测器与浅层投影。默认训练 300 轮，按余弦计划更新学习率。
-- **router** 用两个目标分配下的平均损失差训练初始门控。**single** 在教师轨迹上收集带符号的单格收益，每 4096 个样本更新一次，轮末处理余数。这两步默认各训练 30 轮，可用 `--scale` 传入在对应训练池估计的正效用尺度（默认 1）。
-- **edges** 运行已训练的单格策略。在仍有至少两格预算的停止状态中，每图最多采样 32 条合格边，以全开掩码的匹配结果固定监督目标。输出记录为描述符、初始增益、停止掩码、边索引和原始收益。
-- **train_pair.py** 用拟合池的平均绝对收益归一化标签，对三个学习率各训练 24 轮。根据同一尺度下的开发集 MAE 保存最佳权重。
-- **predict.py** 在原图坐标系绘制检测框，保留原图尺寸。在终端输出每步恢复的网格编号，编号从零开始、按行递增。
+The command saves detections to `result.jpg` at the original image size and prints the cells restored at each step. Cell IDs run from 0 to 99 in row-major order. A two-ID step marks an accepted pair.
 
-## 与论文实验的关系
+## Experiment coverage
 
-浅层对齐采用平均池化，并将 1×1 浅层投影初始化为零。固定目标的候选动作回放位于 supervision.py；sjmr.py 中的 census 可在预算允许的停止状态上穷举单格与相邻边并分类。仓库提供方法实现与合成自检，未包含作者训练权重、数据集或逐图实验结果。完整 AP、四路对象匹配、置信区间和设备延迟仍需独立评测。
+The repository includes the training and inference code, synthetic checks, and a `census` function that exhaustively scores eligible cells and adjacent pairs at a stopping state. The release excludes datasets, trained checkpoints and per-image experiment outputs. Computing the manuscript's average precision, four-way object matches, confidence intervals and device latency requires separate evaluation.
 
-## 许可证
+## License
 
-本项目采用 GNU Affero General Public License v3.0（AGPL-3.0-only）。完整条款见 [LICENSE](LICENSE)。
+SJMR is licensed under the [GNU Affero General Public License v3.0 only](LICENSE).
