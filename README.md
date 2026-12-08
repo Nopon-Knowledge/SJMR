@@ -51,3 +51,7 @@ python predict.py road.jpg single.pt pair.pt result.jpg
 ## 与论文实验的关系
 
 浅层对齐采用平均池化，并将 1×1 浅层投影初始化为零。固定目标的候选动作回放位于 supervision.py；sjmr.py 中的 census 可在预算允许的停止状态上穷举单格与相邻边并分类。仓库提供方法实现与合成自检，未包含作者训练权重、数据集或逐图实验结果。完整 AP、四路对象匹配、置信区间和设备延迟仍需独立评测。
+
+## 许可证
+
+本项目采用 GNU Affero General Public License v3.0（AGPL-3.0-only）。完整条款见 [LICENSE](LICENSE)。
